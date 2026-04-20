@@ -1,0 +1,14 @@
+Output: NC Drill Files
+Type  : NC Drill
+From  : Project [CUSTOM_BMS.PrjPcb]
+   Generated File[custombms-Plated.TXT]
+   Generated File[custombms.DRL]
+   Generated File[custombms-BoardEdgeRout.TXT]
+   Generated File[custombms.LDP]
+   Generated File[custombms.DRR]
+
+
+Files Generated   : 5
+Documents Printed : 0
+
+Finished Output Generation At 18:38:34 On 20-04-2026
