@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BMS — Segment Monitor</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #000000;
+  --surface: #0a0a0a;
+  --panel: #0f0f0f;
+  --border: #1c1c1c;
+  --border2: #2a2a2a;
+  --accent: #e8e8e8;
+  --red: #d42020;
+  --red-bright: #ff2d2d;
+  --red-dim: rgba(212,32,32,0.12);
+  --red-glow: rgba(255,45,45,0.25);
+  --white: #ffffff;
+  --text: #d0d0d0;
+  --muted: #505050;
+  --muted2: #707070;
+  --mono: 'JetBrains Mono', monospace;
+  --ui: 'Rajdhani', sans-serif;
+}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box;}
+html,body{height:100%;}
+body{background:var(--bg);color:var(--text);font-family:var(--ui);font-size:13px;display:flex;flex-direction:column;overflow-x:hidden;}
+body::after{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(255,255,255,0.008) 3px,rgba(255,255,255,0.008) 4px);pointer-events:none;z-index:0;}
+body.bright {
+  --bg: #f4f7fb;
+  --surface: #ffffff;
+  --panel: #ffffff;
+  --border: #d6dde6;
+  --border2: #c2ccd8;
+  --accent: #1a1f24;
+  --red: #cc2020;
+  --red-bright: #ff2a2a;
+  --red-dim: rgba(204,32,32,0.08);
+  --red-glow: rgba(255,42,42,0.2);
+  --white: #101317;
+  --text: #1f2730;
+  --muted: #6c7887;
+  --muted2: #546272;
+}
+body.bright::after{background:repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(0,0,0,0.02) 3px,rgba(0,0,0,0.02) 4px);}
+@keyframes blink{50%{opacity:0.2;}}
+@keyframes pulse{0%,100%{box-shadow:0 0 4px var(--red);}50%{box-shadow:0 0 12px var(--red-bright);}}
+
+/* HEADER */
+.header{position:sticky;top:0;z-index:100;display:flex;align-items:center;justify-content:space-between;padding:10px 24px;background:rgba(0,0,0,0.97);border-bottom:1px solid var(--border);backdrop-filter:blur(12px);}
+.logo{font-family:var(--ui);font-weight:700;font-size:18px;letter-spacing:6px;text-transform:uppercase;color:var(--red);white-space:nowrap;}
+.logo small{font-size:9px;font-weight:400;letter-spacing:4px;color:var(--muted2);display:block;margin-top:-2px;}
+.header-stats{display:flex;gap:0;}
+.hstat{display:flex;flex-direction:column;align-items:center;padding:4px 18px;border-right:1px solid var(--border);min-width:100px;}
+.hstat:last-child{border-right:none;}
+.hstat-val{font-family:var(--mono);font-weight:700;font-size:16px;color:var(--white);transition:color 0.3s;}
+.hstat-lbl{font-size:8px;letter-spacing:2px;color:var(--muted2);text-transform:uppercase;margin-top:1px;}
+.header-right{display:flex;align-items:center;gap:14px;}
+.conn-badge{display:flex;align-items:center;gap:6px;padding:6px 14px;border:1px solid var(--border2);font-family:var(--mono);font-size:9px;letter-spacing:2px;color:var(--muted2);cursor:pointer;transition:all 0.3s;user-select:none;}
+.conn-badge:hover{border-color:var(--red);color:var(--red);}
+.conn-badge.live{border-color:var(--red);color:var(--red-bright);animation:pulse 2s ease infinite;}
+.conn-badge.live .conn-dot{background:var(--red-bright);box-shadow:0 0 6px var(--red);}
+.conn-dot{width:6px;height:6px;border-radius:50%;background:var(--muted);transition:all 0.3s;}
+#clock{font-family:var(--mono);font-size:11px;color:var(--muted);}
+.sim-badge{font-family:var(--mono);font-size:8px;letter-spacing:2px;color:var(--muted2);padding:4px 10px;border:1px solid var(--border2);animation:simPulse 2s ease infinite;}
+@keyframes simPulse{0%,100%{border-color:var(--border2);color:var(--muted2);}50%{border-color:var(--muted);color:var(--muted);}}
+
+/* OVERVIEW STRIP */
+.pack-overview{display:grid;grid-template-columns:repeat(5,1fr);gap:1px;background:var(--border);border-bottom:1px solid var(--border);}
+.ov-card{background:var(--panel);padding:16px 20px;position:relative;overflow:hidden;}
+.ov-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--red);opacity:0.5;}
+.ov-card.white-top::before{background:var(--white);opacity:0.15;}
+.ov-label{font-size:8px;letter-spacing:3px;color:var(--muted2);text-transform:uppercase;}
+.ov-value{font-family:var(--mono);font-weight:700;font-size:28px;line-height:1.1;margin-top:4px;color:var(--white);transition:color 0.3s;}
+.ov-unit{font-size:11px;font-weight:400;color:var(--muted2);margin-left:2px;}
+.ov-sub{font-size:9px;color:var(--muted);margin-top:3px;}
+
+/* LIVE VALUES STRIP */
+.live-values{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--border);border-bottom:1px solid var(--border);}
+.live-box{background:var(--panel);padding:10px 14px;min-height:72px;display:flex;flex-direction:column;gap:6px;}
+.live-label{font-size:8px;letter-spacing:3px;color:var(--muted2);text-transform:uppercase;}
+.live-text{font-family:var(--mono);font-size:10px;line-height:1.5;color:var(--white);white-space:normal;word-break:break-word;}
+.live-text.dim{color:var(--muted);}
+
+/* MAIN — fills remaining viewport */
+.content{flex:1;display:grid;grid-template-rows:minmax(0,1fr) 130px;padding:14px;gap:12px;position:relative;z-index:1;min-height:0;}
+.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;min-height:0;}
+
+/* PANEL CARD */
+.panel-card{background:var(--panel);border:1px solid var(--border);position:relative;overflow:hidden;display:flex;flex-direction:column;}
+.panel-card::after{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,var(--red),transparent 50%);opacity:0.6;}
+.panel-card.white-glow::after{background:linear-gradient(90deg,rgba(255,255,255,0.4),transparent 50%);}
+.card-header{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--border);flex-shrink:0;}
+.card-title{font-size:10px;letter-spacing:3px;color:var(--muted2);text-transform:uppercase;font-weight:600;}
+.card-badge{font-family:var(--mono);font-size:9px;color:var(--red);}
+.card-body{flex:1;display:flex;flex-direction:column;min-height:0;}
+
+/* CELLS */
+.cells-wrap{flex:1;padding:12px;display:flex;flex-direction:column;gap:10px;}
+.cells-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;flex:1;align-content:center;}
+.cell{border:1px solid var(--border2);padding:10px 4px;text-align:center;transition:all 0.3s;position:relative;background:var(--surface);}
+.cell::after{content:'';position:absolute;bottom:0;left:0;right:0;height:2px;background:var(--white);opacity:0.15;transition:all 0.3s;}
+.cell:hover{border-color:var(--muted2);background:rgba(255,255,255,0.02);}
+.cell.low{border-color:rgba(212,32,32,0.3);}
+.cell.low::after{background:var(--red);opacity:0.6;}
+.cell.crit{border-color:var(--red);background:var(--red-dim);animation:blink .5s step-end infinite;}
+.cell.crit::after{background:var(--red-bright);opacity:1;}
+.cell-n{font-size:8px;color:var(--muted);letter-spacing:2px;text-transform:uppercase;}
+.cell-v{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--white);transition:color 0.3s;margin-top:2px;}
+.cell.low .cell-v{color:var(--red);}
+.cell.crit .cell-v{color:var(--red-bright);}
+
+/* BATTERY ICON */
+.batt-wrap{display:flex;justify-content:center;margin-top:4px;}
+.batt-svg{width:28px;height:14px;}
+.batt-body{fill:none;stroke:var(--muted);stroke-width:1.2;}
+.batt-tip{fill:var(--muted);}
+.batt-fill-rect{transition:width 0.6s ease,fill 0.4s;}
+.cell .batt-soc{font-family:var(--mono);font-size:7px;color:var(--muted2);margin-top:2px;letter-spacing:1px;}
+.cell.low .batt-body{stroke:var(--red);}
+.cell.low .batt-tip{fill:var(--red);}
+.cell.crit .batt-body{stroke:var(--red-bright);}
+.cell.crit .batt-tip{fill:var(--red-bright);}
+.cell-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--border);flex-shrink:0;}
+.cstat{background:var(--surface);padding:8px 10px;text-align:center;}
+.cstat-v{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--white);}
+.cstat-l{font-size:7px;letter-spacing:2px;color:var(--muted2);margin-top:2px;}
+
+/* THERMS */
+.therms-wrap{flex:1;display:flex;flex-direction:column;}
+.therms-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;padding:12px;flex:1;align-content:center;}
+.therm{border:1px solid var(--border2);padding:12px 6px;text-align:center;transition:all 0.3s;background:var(--surface);}
+.therm:hover{border-color:var(--muted2);background:rgba(255,255,255,0.02);}
+.therm.inactive{opacity:0.45;}
+.therm.inactive .therm-v{color:var(--muted2);}
+.therm.warn{border-color:rgba(212,32,32,0.3);background:rgba(212,32,32,0.05);}
+.therm.crit{border-color:var(--red);background:var(--red-dim);animation:blink .5s step-end infinite;}
+.therm-id{font-size:8px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;}
+.therm-v{font-family:var(--mono);font-weight:700;font-size:16px;line-height:1.1;color:var(--white);margin-top:4px;transition:color 0.3s;}
+.therm.warn .therm-v{color:var(--red);}
+.therm.crit .therm-v{color:var(--red-bright);}
+.therm-u{font-size:8px;color:var(--muted2);}
+.therm-bar{height:3px;background:var(--border);margin-top:6px;overflow:hidden;}
+.therm-bar-fill{height:100%;background:var(--white);opacity:0.2;transition:width 0.4s,background 0.3s,opacity 0.3s;}
+.therm.warn .therm-bar-fill{background:var(--red);opacity:0.6;}
+.therm.crit .therm-bar-fill{background:var(--red-bright);opacity:1;}
+.therm-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--border);flex-shrink:0;}
+.tstat{background:var(--surface);padding:8px 10px;text-align:center;}
+.tstat-v{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--white);}
+.tstat-l{font-size:7px;letter-spacing:2px;color:var(--muted2);margin-top:2px;}
+
+/* SERIAL LOG — fills remaining space */
+.log-card{background:var(--panel);border:1px solid var(--border);position:relative;overflow:hidden;display:flex;flex-direction:column;min-height:0;height:130px;}
+.log-card::after{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,var(--red) 20%,transparent 60%);opacity:0.4;}
+.log-scroll{flex:1;overflow-y:auto;padding:6px 12px;scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
+.log-scroll::-webkit-scrollbar{width:3px;}
+.log-scroll::-webkit-scrollbar-thumb{background:var(--border2);}
+.log-line{font-family:var(--mono);font-size:9px;line-height:1.8;color:var(--muted);border-bottom:1px solid rgba(255,255,255,0.02);white-space:pre-wrap;word-break:break-all;}
+.log-line.data-line{color:var(--muted2);}
+.small-btn{padding:4px 12px;border:1px solid var(--border2);background:transparent;color:var(--muted2);font-family:var(--ui);font-size:8px;letter-spacing:2px;text-transform:uppercase;cursor:pointer;transition:all 0.15s;}
+.small-btn:hover{border-color:var(--red);color:var(--red);}
+
+.ctl-btn{padding:6px 14px;border:1px solid var(--border2);background:transparent;color:var(--muted2);font-family:var(--ui);font-size:9px;letter-spacing:2px;text-transform:uppercase;cursor:pointer;transition:all 0.2s;}
+.ctl-btn:hover{border-color:var(--white);color:var(--white);}
+.ctl-btn.stop{border-color:rgba(212,32,32,0.45);color:var(--red);}
+.ctl-btn.stop:hover{border-color:var(--red-bright);color:var(--red-bright);box-shadow:0 0 10px var(--red-glow);}
+.ctl-btn.start{border-color:rgba(255,255,255,0.35);color:var(--white);}
+.ctl-btn.start:hover{border-color:var(--white);}
+
+.cell-dch{font-family:var(--mono);font-size:9px;line-height:1.1;color:var(--muted2);margin-top:4px;}
+.cell-dch.active{color:var(--red);}
+
+/* NO DATA */
+.no-data{font-family:var(--mono);font-size:11px;color:var(--muted);text-align:center;padding:40px 20px;letter-spacing:2px;grid-column:1/-1;}
+
+@media(max-width:900px){
+  .content{grid-template-rows:minmax(0,1fr) 120px;}
+  .detail-grid{grid-template-columns:1fr;}
+  .cells-grid{grid-template-columns:repeat(6,1fr);}
+  .pack-overview{grid-template-columns:repeat(2,1fr);}
+  .header{flex-wrap:wrap;gap:8px;}
+}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+  <div class="logo">BMS <small>SEGMENT MONITOR · LTC6813</small></div>
+  <div class="header-stats">
+    <div class="hstat"><div class="hstat-val" id="h-seg-v">—<span style="font-size:11px">V</span></div><div class="hstat-lbl">Seg Voltage</div></div>
+    <div class="hstat"><div class="hstat-val" id="h-min-c">—<span style="font-size:11px">V</span></div><div class="hstat-lbl">Min Cell</div></div>
+    <div class="hstat"><div class="hstat-val" id="h-max-c">—<span style="font-size:11px">V</span></div><div class="hstat-lbl">Max Cell</div></div>
+    <div class="hstat"><div class="hstat-val" id="h-delta">—<span style="font-size:11px">mV</span></div><div class="hstat-lbl">Delta</div></div>
+    <div class="hstat"><div class="hstat-val" id="h-max-t">—<span style="font-size:11px">°C</span></div><div class="hstat-lbl">Max Temp</div></div>
+  </div>
+  <div class="header-right">
+    <span class="sim-badge" id="sim-badge">SIM</span>
+    <span id="clock">00:00:00</span>
+    <button class="ctl-btn stop" id="discharge-btn" onclick="toggleDischarge()">STOP DISCHARGE</button>
+    <button class="ctl-btn start" id="telemetry-btn" onclick="toggleTelemetry()">TELEMETRY ON</button>
+    <button class="ctl-btn" id="theme-btn" onclick="toggleTheme()">BRIGHT MODE</button>
+    <div class="conn-badge" id="bridge-badge" onclick="toggleBridge()">
+      <div class="conn-dot" id="bridge-dot"></div>
+      <span id="bridge-txt">BRIDGE</span>
+    </div>
+    <div class="conn-badge" id="conn-badge" onclick="toggleSerial()">
+      <div class="conn-dot" id="conn-dot"></div>
+      <span id="conn-txt">CONNECT</span>
+    </div>
+  </div>
+</div>
+
+<!-- OVERVIEW CARDS -->
+<div class="pack-overview">
+  <div class="ov-card"><div class="ov-label">Segment Voltage</div><div class="ov-value"><span id="ov-seg-v">—</span><span class="ov-unit">V</span></div><div class="ov-sub">18S · 1 IC · LTC6813</div></div>
+  <div class="ov-card"><div class="ov-label">Cell Delta</div><div class="ov-value" style="color:var(--red)"><span id="ov-delta">—</span><span class="ov-unit">mV</span></div><div class="ov-sub">Max − Min cell</div></div>
+  <div class="ov-card white-top"><div class="ov-label">Max Temperature</div><div class="ov-value"><span id="ov-max-t">—</span><span class="ov-unit">°C</span></div><div class="ov-sub">Warn &gt;40°C · Fault &gt;45°C</div></div>
+  <div class="ov-card"><div class="ov-label">Cells / Therms</div><div class="ov-value"><span id="ov-counts">— / —</span></div><div class="ov-sub">Active sensor count</div></div>
+  <div class="ov-card white-top"><div class="ov-label">Last Update</div><div class="ov-value" style="font-size:20px;"><span id="ov-last-update">—</span></div><div class="ov-sub">Serial timestamp</div></div>
+</div>
+
+<!-- LIVE VALUES -->
+<div class="live-values">
+  <div class="live-box">
+    <div class="live-label">Live Cell Values</div>
+    <div class="live-text dim" id="cell-values-text">Waiting for `DATA:CELL:`...</div>
+  </div>
+  <div class="live-box">
+    <div class="live-label">Live Temperature Values</div>
+    <div class="live-text dim" id="temp-values-text">Waiting for `DATA:TEMP:`...</div>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="content">
+  <div class="detail-grid">
+
+    <!-- CELL VOLTAGES -->
+    <div class="panel-card">
+      <div class="card-header">
+        <span class="card-title">Cell Voltages — Segment 1</span>
+        <span class="card-badge" id="cell-sum-badge">&Sigma; —V</span>
+      </div>
+      <div class="card-body">
+        <div class="cells-wrap">
+          <div class="cells-grid" id="cells-grid">
+            <div class="no-data">Waiting for data&hellip;</div>
+          </div>
+          <div class="cell-stats" id="cell-stats" style="display:none;">
+            <div class="cstat"><div class="cstat-v" id="cs-min" style="color:var(--white)">—</div><div class="cstat-l">MIN V</div></div>
+            <div class="cstat"><div class="cstat-v" id="cs-max" style="color:var(--white)">—</div><div class="cstat-l">MAX V</div></div>
+            <div class="cstat"><div class="cstat-v" id="cs-delta" style="color:var(--red)">—</div><div class="cstat-l">DELTA</div></div>
+            <div class="cstat"><div class="cstat-v" id="cs-sum">—</div><div class="cstat-l">SUM</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TEMPERATURES -->
+    <div class="panel-card white-glow">
+      <div class="card-header">
+        <span class="card-title">Thermistors — Segment 1</span>
+        <span class="card-badge" id="temp-count-badge" style="color:var(--muted2)">0 sensors</span>
+      </div>
+      <div class="card-body">
+        <div class="therms-wrap">
+          <div class="therms-grid" id="therms-grid">
+            <div class="no-data">Waiting for data&hellip;</div>
+          </div>
+          <div class="therm-stats" id="therm-stats" style="display:none;">
+            <div class="tstat"><div class="tstat-v" id="ts-min" style="color:var(--white)">—</div><div class="tstat-l">MIN °C</div></div>
+            <div class="tstat"><div class="tstat-v" id="ts-max" style="color:var(--white)">—</div><div class="tstat-l">MAX °C</div></div>
+            <div class="tstat"><div class="tstat-v" id="ts-delta" style="color:var(--red)">—</div><div class="tstat-l">DELTA</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- SERIAL LOG -->
+  <div class="log-card">
+    <div class="card-header">
+      <span class="card-title">Serial Log</span>
+      <button class="small-btn" onclick="clearLog()">Clear</button>
+    </div>
+    <div class="log-scroll" id="serial-log"></div>
+  </div>
+</div>
+
+<script>
+// ── State ──
+let port = null, reader = null, lineBuffer = "";
+let cellVoltages = [], cellTemps = [];
+let simTimer = null, simConnected = false;
+let bridgeSocket = null;
+let gotRealData = false;
+let dischargeStopped = false;
+let telemetryEnabled = false;
+let activeDischargeCells = new Set();
+let dischargeSeconds = [];
+let dischargeStartVoltages = [];
+let lastBalanceTickMs = null;
+const THEME_KEY = 'bms_gui_theme';
+const DISCHARGE_SECONDS_KEY = 'bms_gui_discharge_seconds';
+
+function loadDischargeSeconds() {
+  try {
+    const raw = localStorage.getItem(DISCHARGE_SECONDS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map(v => {
+      const n = Number(v);
+      return Number.isFinite(n) && n >= 0 ? n : 0;
+    });
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveDischargeSeconds() {
+  try {
+    localStorage.setItem(DISCHARGE_SECONDS_KEY, JSON.stringify(dischargeSeconds));
+  } catch (e) {
+    // Ignore storage failures.
+  }
+}
+
+function alignDischargeArrays(cellCount) {
+  if (!Number.isInteger(cellCount) || cellCount < 0) return;
+  if (dischargeSeconds.length < cellCount) {
+    dischargeSeconds = dischargeSeconds.concat(Array.from({ length: cellCount - dischargeSeconds.length }, () => 0));
+  } else if (dischargeSeconds.length > cellCount) {
+    dischargeSeconds = dischargeSeconds.slice(0, cellCount);
+  }
+
+  if (dischargeStartVoltages.length < cellCount) {
+    dischargeStartVoltages = dischargeStartVoltages.concat(Array.from({ length: cellCount - dischargeStartVoltages.length }, () => null));
+  } else if (dischargeStartVoltages.length > cellCount) {
+    dischargeStartVoltages = dischargeStartVoltages.slice(0, cellCount);
+  }
+}
+
+function applyTheme(theme) {
+  const isBright = theme === 'bright';
+  document.body.classList.toggle('bright', isBright);
+  const btn = document.getElementById('theme-btn');
+  if (btn) {
+    btn.textContent = isBright ? 'DARK MODE' : 'BRIGHT MODE';
+  }
+  try {
+    localStorage.setItem(THEME_KEY, isBright ? 'bright' : 'dark');
+  } catch (e) {
+    // Ignore storage failures.
+  }
+}
+
+function toggleTheme() {
+  const next = document.body.classList.contains('bright') ? 'dark' : 'bright';
+  applyTheme(next);
+}
+
+function loadTheme() {
+  let saved = null;
+  try {
+    saved = localStorage.getItem(THEME_KEY);
+  } catch (e) {
+    saved = null;
+  }
+  applyTheme(saved === 'bright' ? 'bright' : 'dark');
+}
+
+// ── Simulation ──
+const SIM_CELLS = 18, SIM_THERMS = 18;
+const DISPLAY_TEMP_SLOTS = 18;
+const SIM_THERM_IDS = Array.from({length: SIM_THERMS}, (_, i) => i + 1);
+let simBaseV = Array.from({length: SIM_CELLS}, () => 3.4 + Math.random() * 0.5);
+let simBaseT = Array.from({length: SIM_THERMS}, () => 24 + Math.random() * 8);
+let simPhase = 0; // charging phase 0..1
+let simDirection = 1; // 1=charging, -1=discharging
+
+function startSimulation() {
+  if (simTimer) return;
+  document.getElementById('sim-badge').style.display = '';
+  simTimer = setInterval(simTick, 600);
+  simTick();
+}
+
+function stopSimulation() {
+  if (simTimer) { clearInterval(simTimer); simTimer = null; }
+  document.getElementById('sim-badge').style.display = 'none';
+}
+
+function simTick() {
+  // slowly cycle phase between 0 and 1
+  simPhase += simDirection * (0.003 + Math.random() * 0.004);
+  if (simPhase >= 1) { simPhase = 1; simDirection = -1; }
+  if (simPhase <= 0) { simPhase = 0; simDirection = 1; }
+
+  // cell voltages: base 2.8..4.15V mapped by phase + per-cell random drift
+  cellVoltages = simBaseV.map((base, i) => {
+    const drift = (Math.sin(Date.now() / 3000 + i * 0.7) * 0.015) + (Math.random() - 0.5) * 0.005;
+    const v = 2.8 + simPhase * 1.35 + (base - 3.65) * 0.1 + drift;
+    return Math.max(2.5, Math.min(4.2, v));
+  });
+
+  // temperatures: base 25..35°C with slow drift
+  cellTemps = SIM_THERM_IDS.map((id, i) => {
+    const drift = Math.sin(Date.now() / 5000 + i * 1.2) * 1.5 + (Math.random() - 0.5) * 0.3;
+    const t = simBaseT[i] + drift + simPhase * 4; // warmer when charging
+    return { id, value: Math.max(18, Math.min(55, t)) };
+  });
+
+  renderCells();
+  renderTemps();
+  updateOverview();
+}
+
+const WARN_CELL = 3.2, CRIT_CELL = 3.0;
+const WARN_TEMP = 40, CRIT_TEMP = 45;
+
+// ── Clock ──
+setInterval(() => {
+  const d = new Date();
+  document.getElementById('clock').textContent =
+    [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2,'0')).join(':');
+}, 1000);
+
+// ── Serial ──
+async function toggleSerial() {
+  if (port) { await disconnect(); } else { await connect(); }
+}
+
+function toggleBridge() {
+  if (bridgeSocket) {
+    disconnectBridge();
+  } else {
+    connectBridge();
+  }
+}
+
+async function toggleDischarge() {
+  const cmd = dischargeStopped ? 'CMD:START_DISCHARGE' : 'CMD:STOP_DISCHARGE';
+  const ok = await sendCommand(cmd);
+  if (!ok) {
+    appendLog('CMD FAILED: no serial/bridge connection', false);
+  }
+}
+
+async function sendCommand(cmd) {
+  if (!cmd) return false;
+
+  if (bridgeSocket && bridgeSocket.readyState === WebSocket.OPEN) {
+    bridgeSocket.send(cmd);
+    appendLog('TX ' + cmd, false);
+    return true;
+  }
+
+  if (port && port.writable) {
+    try {
+      const writer = port.writable.getWriter();
+      await writer.write(new TextEncoder().encode(cmd + '\n'));
+      writer.releaseLock();
+      appendLog('TX ' + cmd, false);
+      return true;
+    } catch (e) {
+      console.error(e);
+      return false;
+    }
+  }
+
+  return false;
+}
+
+function setDischargeUiState(stopped) {
+  dischargeStopped = stopped;
+  const btn = document.getElementById('discharge-btn');
+  if (!btn) return;
+  if (stopped) {
+    btn.textContent = 'START DISCHARGE';
+    btn.className = 'ctl-btn start';
+  } else {
+    btn.textContent = 'STOP DISCHARGE';
+    btn.className = 'ctl-btn stop';
+  }
+}
+
+function setTelemetryUiState(enabled) {
+  telemetryEnabled = enabled;
+  const btn = document.getElementById('telemetry-btn');
+  if (!btn) return;
+  if (enabled) {
+    btn.textContent = 'TELEMETRY OFF';
+    btn.className = 'ctl-btn stop';
+  } else {
+    btn.textContent = 'TELEMETRY ON';
+    btn.className = 'ctl-btn start';
+  }
+}
+
+async function toggleTelemetry() {
+  const cmd = telemetryEnabled ? 'CMD:TELEMETRY_OFF' : 'CMD:TELEMETRY_ON';
+  const ok = await sendCommand(cmd);
+  if (!ok) {
+    appendLog('CMD FAILED: no serial/bridge connection', false);
+    return;
+  }
+
+  // Update immediately so the button reflects user intent even if ack is delayed.
+  setTelemetryUiState(!telemetryEnabled);
+}
+
+function integrateDischarge(nowMs) {
+  if (lastBalanceTickMs === null) {
+    lastBalanceTickMs = nowMs;
+    return;
+  }
+
+  const dtSec = Math.max(0, (nowMs - lastBalanceTickMs) / 1000);
+  if (dtSec <= 0) {
+    return;
+  }
+
+  for (const idx of activeDischargeCells) {
+    if (idx >= 0 && idx < dischargeSeconds.length) {
+      dischargeSeconds[idx] += dtSec;
+    }
+  }
+  lastBalanceTickMs = nowMs;
+  saveDischargeSeconds();
+}
+
+function updateBalanceCellsFromLine(csv) {
+  const now = Date.now();
+  integrateDischarge(now);
+
+  const nextSet = new Set();
+  const payload = (csv || '').trim();
+  if (payload && payload !== 'NONE') {
+    const parts = payload.split(',').map(p => p.trim()).filter(Boolean);
+    for (const p of parts) {
+      const m = /^IC\d+C(\d+)$/i.exec(p);
+      if (!m) continue;
+      const cellNumber = parseInt(m[1], 10);
+      if (!isNaN(cellNumber) && cellNumber > 0) {
+        nextSet.add(cellNumber - 1);
+      }
+    }
+  }
+
+  // Capture the cell voltage when discharge starts so we can show drop in volts.
+  for (const idx of nextSet) {
+    if (!activeDischargeCells.has(idx) && idx >= 0 && idx < cellVoltages.length) {
+      dischargeStartVoltages[idx] = cellVoltages[idx];
+    }
+  }
+
+  // Clear reference when discharge ends for a cell.
+  for (const idx of activeDischargeCells) {
+    if (!nextSet.has(idx)) {
+      dischargeStartVoltages[idx] = null;
+    }
+  }
+
+  activeDischargeCells = nextSet;
+}
+
+async function connect() {
+  if (!("serial" in navigator)) {
+    alert("Web Serial API not supported.\nUse Chrome or Edge.");
+    return;
+  }
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+    setConnected(true);
+    readLoop();
+  } catch (e) { console.error(e); port = null; }
+}
+
+async function disconnect() {
+  try {
+    if (reader) { await reader.cancel(); reader = null; }
+    if (port) { await port.close(); port = null; }
+  } catch (e) { port = null; reader = null; }
+  activeDischargeCells = new Set();
+  dischargeStartVoltages = dischargeStartVoltages.map(() => null);
+  saveDischargeSeconds();
+  setConnected(false);
+}
+
+function connectBridge() {
+  try {
+    bridgeSocket = new WebSocket('ws://127.0.0.1:8765');
+
+    bridgeSocket.onopen = () => {
+      const b = document.getElementById('bridge-badge');
+      const t = document.getElementById('bridge-txt');
+      b.className = 'conn-badge live';
+      t.textContent = 'BRIDGE LIVE';
+      setConnected(true);
+      appendLog('BRIDGE CONNECTED ws://127.0.0.1:8765', false);
+    };
+
+    bridgeSocket.onmessage = (event) => {
+      const payload = String(event.data || '');
+      const lines = payload.split('\n');
+      for (const ln of lines) processLine(ln.trim());
+    };
+
+    bridgeSocket.onclose = () => {
+      const b = document.getElementById('bridge-badge');
+      const t = document.getElementById('bridge-txt');
+      b.className = 'conn-badge';
+      t.textContent = 'BRIDGE';
+      bridgeSocket = null;
+      activeDischargeCells = new Set();
+      dischargeStartVoltages = dischargeStartVoltages.map(() => null);
+      saveDischargeSeconds();
+      if (!port) setConnected(false);
+      appendLog('BRIDGE DISCONNECTED', false);
+    };
+
+    bridgeSocket.onerror = () => {
+      appendLog('BRIDGE ERROR (is serial_bridge.py running?)', false);
+    };
+  } catch (e) {
+    console.error(e);
+    appendLog('BRIDGE CONNECT FAILED', false);
+  }
+}
+
+function disconnectBridge() {
+  try {
+    if (bridgeSocket) {
+      bridgeSocket.close();
+      bridgeSocket = null;
+    }
+  } catch (e) {
+    bridgeSocket = null;
+  }
+  const b = document.getElementById('bridge-badge');
+  const t = document.getElementById('bridge-txt');
+  b.className = 'conn-badge';
+  t.textContent = 'BRIDGE';
+  activeDischargeCells = new Set();
+  dischargeStartVoltages = dischargeStartVoltages.map(() => null);
+  saveDischargeSeconds();
+  if (!port) setConnected(false);
+}
+
+function setConnected(on) {
+  const b = document.getElementById('conn-badge');
+  const t = document.getElementById('conn-txt');
+  simConnected = on;
+  if (on) {
+    b.className = 'conn-badge live'; t.textContent = 'LIVE';
+    if (gotRealData) {
+      stopSimulation();
+    }
+  } else {
+    b.className = 'conn-badge'; t.textContent = 'CONNECT';
+    startSimulation();
+  }
+}
+
+async function readLoop() {
+  const readable = port.readable.pipeThrough(new TextDecoderStream());
+  reader = readable.getReader();
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      lineBuffer += value;
+      const lines = lineBuffer.split("\n");
+      lineBuffer = lines.pop();
+      for (const ln of lines) processLine(ln.trim());
+    }
+  } catch (e) { if (e.name !== 'NetworkError') console.error(e); }
+  finally { reader = null; }
+}
+
+// ── Parse ──
+function processLine(line) {
+  if (!line) return;
+
+  const dischargeTagIndex = line.indexOf('DATA:DISCHARGE:');
+  if (dischargeTagIndex >= 0) {
+    const st = line.substring(dischargeTagIndex + 15).trim().toUpperCase();
+    setDischargeUiState(st === 'STOPPED');
+    appendLog(line, true);
+    return;
+  }
+
+  const telemetryTagIndex = line.indexOf('DATA:TELEMETRY:');
+  if (telemetryTagIndex >= 0) {
+    const st = line.substring(telemetryTagIndex + 15).trim().toUpperCase();
+    setTelemetryUiState(st === 'ON');
+    appendLog(line, true);
+    return;
+  }
+
+  const balanceTagIndex = line.indexOf('DATA:BALANCE:');
+  if (balanceTagIndex >= 0) {
+    const csv = line.substring(balanceTagIndex + 13).trim();
+    updateBalanceCellsFromLine(csv);
+    renderCells();
+    appendLog(line, true);
+    return;
+  }
+
+  const cellTagIndex = line.indexOf("DATA:CELL:");
+  if (cellTagIndex >= 0) {
+    const csv = line.substring(cellTagIndex + 10).trim();
+    const parsed = csv
+      .split(",")
+      .map(v => parseFloat(v.trim()))
+      .filter(v => !isNaN(v) && v > 1.5 && v < 5.5);
+
+    if (parsed.length > 0) {
+      gotRealData = true;
+      stopSimulation();
+      alignDischargeArrays(parsed.length);
+      activeDischargeCells = new Set(Array.from(activeDischargeCells).filter(idx => idx >= 0 && idx < parsed.length));
+      lastBalanceTickMs = Date.now();
+      cellVoltages = parsed;
+      document.getElementById('cell-values-text').classList.remove('dim');
+      document.getElementById('cell-values-text').textContent = parsed.map((v, i) => 'C' + (i + 1) + '=' + v.toFixed(4) + 'V').join('  ');
+      renderCells();
+      updateOverview();
+    }
+    appendLog(line, true);
+    return;
+  }
+
+  const tempTagIndex = line.indexOf("DATA:TEMP:");
+  if (tempTagIndex >= 0) {
+    const csv = line.substring(tempTagIndex + 10).trim();
+    const incomingTemps = csv.split(",").map(pair => {
+      const [id, val] = pair.split(":");
+      return { id: parseInt(id,10), value: parseFloat(val) };
+    }).filter(t => !isNaN(t.id) && !isNaN(t.value));
+
+    if (incomingTemps.length > 0) {
+      gotRealData = true;
+      stopSimulation();
+    }
+
+    const mergedTemps = new Map(cellTemps.map(t => [t.id, t.value]));
+    for (const t of incomingTemps) {
+      mergedTemps.set(t.id, t.value);
+    }
+    cellTemps = Array.from(mergedTemps.entries())
+      .map(([id, value]) => ({ id, value }))
+      .sort((a, b) => a.id - b.id);
+
+    document.getElementById('temp-values-text').classList.remove('dim');
+    document.getElementById('temp-values-text').textContent = cellTemps.map(t => 'T' + t.id + '=' + t.value.toFixed(1) + '°C').join('  ');
+
+    renderTemps();
+    updateOverview();
+    appendLog(line, true);
+    return;
+  }
+  appendLog(line, false);
+}
+
+// ── Render Cells ──
+function renderCells() {
+  const grid = document.getElementById('cells-grid');
+  if (!cellVoltages.length) { grid.innerHTML = '<div class="no-data">No cell data</div>'; return; }
+
+  integrateDischarge(Date.now());
+
+  const minV = Math.min(...cellVoltages), maxV = Math.max(...cellVoltages);
+  const delta = (maxV - minV) * 1000, sum = cellVoltages.reduce((a,b) => a+b, 0);
+
+  grid.innerHTML = cellVoltages.map((v, i) => {
+    const cls = v < CRIT_CELL ? 'crit' : v < WARN_CELL ? 'low' : '';
+    // SOC: map 2.5V (empty) → 4.2V (full)
+    const soc = Math.max(0, Math.min(100, ((v - 2.5) / 1.7) * 100));
+    const fillW = (soc / 100) * 19; // max fill width inside battery body
+    const fillColor = soc < 15 ? '#ff2d2d' : soc < 30 ? '#d42020' : '#00cc44';
+    const active = activeDischargeCells.has(i);
+    const sec = dischargeSeconds[i] || 0;
+    const startV = dischargeStartVoltages[i];
+    const dischargedVolts = (startV !== null && startV !== undefined) ? Math.max(0, startV - v) : 0;
+    return '<div class="cell ' + cls + '">' +
+      '<div class="cell-n">C' + (i+1) + '</div>' +
+      '<div class="cell-v">' + v.toFixed(4) + '</div>' +
+      '<div class="batt-wrap">' +
+        '<svg class="batt-svg" viewBox="0 0 30 14">' +
+          '<rect class="batt-body" x="1" y="1" width="23" height="12" rx="2"/>' +
+          '<rect class="batt-tip" x="24" y="4" width="3" height="6" rx="1"/>' +
+          '<rect class="batt-fill-rect" x="3" y="3" width="' + fillW + '" height="8" rx="1" fill="' + fillColor + '"/>' +
+        '</svg>' +
+      '</div>' +
+      '<div class="batt-soc">' + soc.toFixed(0) + '%</div>' +
+        '<div class="cell-dch ' + (active ? 'active' : '') + '">DCH ' + dischargedVolts.toFixed(4) + 'V | ' + sec.toFixed(1) + 's</div>' +
+      '</div>';
+  }).join('');
+
+  document.getElementById('cell-stats').style.display = '';
+  document.getElementById('cs-min').textContent = minV.toFixed(4) + 'V';
+  document.getElementById('cs-max').textContent = maxV.toFixed(4) + 'V';
+  document.getElementById('cs-delta').textContent = delta.toFixed(1) + 'mV';
+  document.getElementById('cs-sum').textContent = sum.toFixed(3) + 'V';
+  document.getElementById('cell-sum-badge').textContent = '\u03A3 ' + sum.toFixed(3) + 'V';
+
+  const cellValuesText = document.getElementById('cell-values-text');
+  if (cellValuesText) {
+    cellValuesText.classList.remove('dim');
+    cellValuesText.textContent = cellVoltages.map((v, i) => 'C' + (i + 1) + '=' + v.toFixed(4) + 'V').join('  ');
+  }
+}
+
+// ── Render Temps ──
+function renderTemps() {
+  const grid = document.getElementById('therms-grid');
+  if (!cellTemps.length) { grid.innerHTML = '<div class="no-data">No temp data</div>'; return; }
+
+  const vals = cellTemps.map(t => t.value);
+  const minT = Math.min(...vals), maxT = Math.max(...vals), deltaT = maxT - minT;
+  const tempMap = new Map(cellTemps.map(t => [t.id, t.value]));
+  const slots = Array.from({length: DISPLAY_TEMP_SLOTS}, (_, i) => {
+    const id = i + 1;
+    if (tempMap.has(id)) {
+      return { id, value: tempMap.get(id), active: true };
+    }
+    return { id, value: null, active: false };
+  });
+
+  grid.innerHTML = slots.map(t => {
+    const cls = !t.active ? 'inactive' : t.value > CRIT_TEMP ? 'crit' : t.value > WARN_TEMP ? 'warn' : '';
+    const pct = t.active ? Math.max(0, Math.min(100, (t.value / 60) * 100)) : 0;
+    return '<div class="therm ' + cls + '">' +
+      '<div class="therm-id">T' + t.id + '</div>' +
+      '<div class="therm-v">' + (t.active ? t.value.toFixed(1) + '<span class="therm-u">\u00B0C</span>' : '—') + '</div>' +
+      '<div class="therm-bar"><div class="therm-bar-fill" style="width:' + pct + '%"></div></div>' +
+      '</div>';
+  }).join('');
+
+  document.getElementById('therm-stats').style.display = '';
+  document.getElementById('ts-min').textContent = minT.toFixed(1) + '\u00B0C';
+  document.getElementById('ts-max').textContent = maxT.toFixed(1) + '\u00B0C';
+  document.getElementById('ts-delta').textContent = deltaT.toFixed(1) + '\u00B0C';
+  document.getElementById('temp-count-badge').textContent = cellTemps.length + ' / ' + DISPLAY_TEMP_SLOTS + ' sensors';
+
+  const tempValuesText = document.getElementById('temp-values-text');
+  if (tempValuesText) {
+    tempValuesText.classList.remove('dim');
+    tempValuesText.textContent = cellTemps.map(t => 'T' + t.id + '=' + t.value.toFixed(1) + '°C').join('  ');
+  }
+}
+
+// ── Update Overview ──
+function updateOverview() {
+  const now = new Date();
+  const ts = [now.getHours(), now.getMinutes(), now.getSeconds()].map(n => String(n).padStart(2,'0')).join(':');
+  document.getElementById('ov-last-update').textContent = ts;
+
+  if (cellVoltages.length) {
+    const minV = Math.min(...cellVoltages), maxV = Math.max(...cellVoltages);
+    const sum = cellVoltages.reduce((a,b) => a+b, 0);
+    const delta = (maxV - minV) * 1000;
+
+    document.getElementById('ov-seg-v').textContent = sum.toFixed(2);
+    document.getElementById('ov-delta').textContent = delta.toFixed(1);
+    document.getElementById('h-seg-v').innerHTML = sum.toFixed(1) + '<span style="font-size:11px">V</span>';
+    document.getElementById('h-min-c').innerHTML = minV.toFixed(3) + '<span style="font-size:11px">V</span>';
+    document.getElementById('h-min-c').style.color = minV < CRIT_CELL ? 'var(--red-bright)' : minV < WARN_CELL ? 'var(--red)' : 'var(--white)';
+    document.getElementById('h-max-c').innerHTML = maxV.toFixed(3) + '<span style="font-size:11px">V</span>';
+    document.getElementById('h-delta').innerHTML = delta.toFixed(1) + '<span style="font-size:11px">mV</span>';
+    document.getElementById('h-delta').style.color = delta > 100 ? 'var(--red-bright)' : delta > 50 ? 'var(--red)' : 'var(--white)';
+  }
+
+  if (cellTemps.length) {
+    const vals = cellTemps.map(t => t.value);
+    const maxT = Math.max(...vals);
+    document.getElementById('ov-max-t').textContent = maxT.toFixed(1);
+    document.getElementById('h-max-t').innerHTML = maxT.toFixed(1) + '<span style="font-size:11px">\u00B0C</span>';
+    document.getElementById('h-max-t').style.color = maxT > CRIT_TEMP ? 'var(--red-bright)' : maxT > WARN_TEMP ? 'var(--red)' : 'var(--white)';
+  }
+
+  document.getElementById('ov-counts').textContent = cellVoltages.length + ' / ' + cellTemps.length;
+}
+
+// ── Log ──
+const MAX_LOG = 200;
+function appendLog(line, isData) {
+  const el = document.getElementById('serial-log');
+  const div = document.createElement('div');
+  div.className = 'log-line' + (isData ? ' data-line' : '');
+  div.textContent = line;
+  el.appendChild(div);
+  if (el.children.length > MAX_LOG) el.removeChild(el.firstChild);
+  el.scrollTop = el.scrollHeight;
+}
+function clearLog() { document.getElementById('serial-log').innerHTML = ''; }
+
+setConnected(false);
+dischargeSeconds = loadDischargeSeconds();
+loadTheme();
+setDischargeUiState(false);
+setTelemetryUiState(false);
+appendLog('SIMULATION ACTIVE', false);
+connectBridge();
+
+window.addEventListener('beforeunload', () => {
+  saveDischargeSeconds();
+});
+</script>
+</body>
+</html>
